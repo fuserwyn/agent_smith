@@ -518,7 +518,7 @@ report", including the `<issue>` tag around the problem statement. Nothing else 
 - On the hardest task, this cost the steps needed to finish, and the run hit the 30-iteration limit three times in
   a row.
 - The original text with the new HTTP client behaved as before. So the cause is the wording.
-- The prompt was therefore restored byte for byte. It now lives in `src/agent_smith/agent/prompt_text/*.md`, and a
+- The prompt was therefore restored byte for byte. It now lives in `src/agent_smith/repo/prompt_text/*.md`, and a
   check against the previous code gave identical system and task prompts for all 8 tasks.
 - **Lesson:** a synonym is a change. Every prompt edit needs a run before it ships, and the method section is not
   the only sensitive part.

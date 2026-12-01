@@ -19,7 +19,9 @@ from pathlib import Path
 from statistics import mean
 from typing import Dict, List, Optional
 
-from agent_smith.models import SWE_BENCH
+from agent_smith.core.benchmark import Benchmark
+
+SWE_BENCH = Benchmark.SWE_BENCH
 
 
 def load(run_dir: Path) -> List[dict]:

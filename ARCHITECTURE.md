@@ -130,72 +130,60 @@ Observation всегда явно сообщает: не найден код; к
 
 ## 4. Модули
 
+Код разбит на четыре слоя; зависимости идут только вниз (`view → service → repo → core`).
+Правила: в модуле не больше одного класса, функций верхнего уровня нет, любая функция ≤ 30 строк.
+
 ```
 agent_smith/
-├── pyproject.toml                 # scripts: sandbox = agent_smith.sandbox.cli:main
-├── sandbox_template.json
-├── config/models.json             # провайдеры → base_url, модели, имена env-переменных ключей
-├── .env.example
-├── mcp_tools_mbpp.py              # MCP-сервер MBPP (корень репо — требование)
-├── mcp_tools_swebench.py          # MCP-сервер SWE-bench
-├── agent_mbpp/__main__.py         # тонкий CLI → agent_smith.runners.mbpp
-├── agent_swebench/__main__.py     # тонкий CLI → agent_smith.runners.swebench
+├── pyproject.toml                 # scripts: sandbox, agent-ui → view/
+├── mcp_tools_mbpp.py              # тонкий shim (корень репо — требование) → view/mcp/mbpp_mcp_server.py
+├── mcp_tools_swebench.py          # тонкий shim → view/mcp/swebench_mcp_server.py
+├── src/agent_mbpp/__main__.py     # тонкий shim → view/cli/mbpp_cli.py
+├── src/agent_swebench/__main__.py # тонкий shim → view/cli/swebench_cli.py
 └── src/agent_smith/
-    ├── schemas.py                 # MBPPTaskInput, SWEBenchTaskInput, StepMetrics,
-    │                              # SolutionOutput, SandboxConfig, AgentConfig
-    ├── llm/
-    │   ├── base.py                # LLMProvider (Protocol): complete(messages, stop, max_tokens) → LLMResponse
-    │   ├── openai_compat.py       # реализация через httpx для всех OpenAI-совместимых API
-    │   ├── key_pool.py            # список ключей, cooldown по 429, ротация round-robin
-    │   ├── router.py              # fallback между провайдерами, retry + exponential backoff
-    │   └── usage.py               # токены, latency, retries, кол-во запросов
-    ├── extraction/
-    │   ├── base.py                # Extractor → ExtractionResult(code, format, notes)
-    │   ├── python_block.py        # ```python ... ``` / <end_code>, незакрытый блок
-    │   ├── xml_invoke.py          # <invoke name=..><parameter ..>
-    │   ├── hermes_json.py         # <tool_call>{...}</tool_call>
-    │   ├── react.py               # Action: / Action Input:
-    │   └── pipeline.py            # пробует по очереди, конвертирует в python-вызовы
-    ├── sandbox/
-    │   ├── executor.py            # Sandbox: старт worker, execute(code) → ExecResult, kill/restart
-    │   ├── worker.py              # точка входа дочернего процесса: применяет ограничения, exec-цикл
-    │   ├── guards/
-    │   │   ├── imports.py         # meta_path-хук + свой __import__ по allowlist (с "math.*")
-    │   │   ├── filesystem.py      # обёртка open/os.path: realpath ∈ allowed_directories
-    │   │   ├── network.py         # подмена socket.* на исключение, до загрузки кода
-    │   │   ├── builtins.py        # безопасный набор builtins (без eval/exec/compile/globals/...)
-    │   │   ├── ast_check.py       # запрет dunder-атрибутов (__subclasses__, __globals__, ...)
-    │   │   └── limits.py          # resource.setrlimit(RLIMIT_AS, RLIMIT_CPU)
-    │   ├── protocol.py            # JSON-сообщения parent⇄worker: exec, tool_call, tool_result, done
-    │   ├── final_answer.py        # FinalAnswerSignal (наследник BaseException, не Exception)
-    │   ├── manual.py              # генерация мануала из схем MCP-тулов
-    │   └── cli.py                 # `uv run sandbox` REPL: --mcp-stdio / --mcp-server / config.json
-    ├── mcp_client/
-    │   ├── client.py              # обёртка над mcp SDK: connect stdio | streamable HTTP
-    │   └── registry.py            # list_tools/resources/prompts → ToolSpec(name, doc, params)
-    ├── agent/
-    │   ├── loop.py                # AgentLoop.run(task) → SolutionOutput
-    │   ├── prompts/               # system_mbpp.md, system_swebench.md + few-shot примеры
-    │   ├── prompt_builder.py      # system prompt = инструкции + мануал тулов + пример цикла
-    │   ├── history.py             # сообщения, сжатие старых observation под бюджет токенов
-    │   ├── observation.py         # форматирование ExecResult → текст для LLM
-    │   ├── budget.py              # лимиты; считает остаток, режет max_tokens следующего запроса
-    │   └── metrics.py             # MetricsRecorder → StepMetrics / итоги SolutionOutput
-    ├── docker/
-    │   └── container.py           # pull/run/exec/rm; контекстный менеджер с гарантированной очисткой
-    ├── runners/
-    │   ├── mbpp.py                # сборка: config → sandbox(mcp_tools_mbpp) → loop → solution.json
-    │   └── swebench.py            # + контейнер, передача container_id в MCP-сервер через env/args
-    └── tools_impl/                # чистая логика тулов, независимая от MCP и агента
-        ├── fs.py                  # read_file, edit_file, list_files
-        ├── search.py              # search_code, find_definition (ast/regex), find_references
-        ├── exec.py                # run_command, run_tests, get_patch
-        └── lint.py                # py_compile / ruff после edit_file
+    ├── core/        # домен, без I/O
+    │   ├── benchmark.py           # имена бенчмарков и жёсткие лимиты
+    │   ├── models/                # SandboxConfig, MBPPTaskInput, SWEBenchTaskInput, StepMetrics, SolutionOutput, Limits
+    │   ├── config/                # ModelsConfig, ProviderSpec, ModelSpec (выбор модели по умолчанию)
+    │   ├── agent/                 # AgentSettings, Budget, ObservationText, PromptTemplate
+    │   ├── extraction/            # CodeExtractor: ```python```, XML invoke, Hermes JSON, ReAct → код + notes
+    │   ├── llm/                   # LLMResponse, ChatResult, LLMError, Provider (Protocol), TokenEstimator…
+    │   ├── mcp/                   # ToolSpec, ToolParam, ToolOutcome, ToolSchemaParser
+    │   ├── sandbox/               # ExecutionResult, ToolCallRecord, SandboxManual
+    │   ├── tools/                 # MbppTestHarness, MbppReport, TestOutputSummary, TextTruncator
+    │   ├── net/, docker/, errors/ # UrlParser, HttpResponse, ImageName, InputError, ActionError
+    ├── repo/        # файлы, env, конфиги, трейсы, шаблоны
+    │   ├── project_paths.py       # корень проекта, config/, moulinette/, ui/, .env
+    │   ├── env_file_repository.py, env_key_repository.py   # .env и ключи (только имена в коде)
+    │   ├── sandbox_config_repository.py, models_config_repository.py
+    │   ├── task_repository.py, solution_repository.py      # task.json / solution.json
+    │   ├── event_sink.py, code_log.py                      # JSONL-трейс, код шагов (opt-in)
+    │   ├── recorded_run_repository.py, mbpp_dataset_repository.py
+    │   └── prompt_template_repository.py + prompt_text/*.md
+    ├── service/     # поведение
+    │   ├── agent/                 # CodeAgent (цикл), MessageBuilder (история), ObservationBuilder
+    │   ├── llm/                   # LLMClient (ретраи, фолбэк), KeyPool, OpenAICompatProvider, LLMClientFactory
+    │   ├── sandbox/               # Sandbox (хост), ExecutionSession, ToolDispatcher, MemoryWatchdog
+    │   │   └── sandbox_worker/    # дочерний процесс: Worker, AuditHook, PolicyChecker, ModuleProxy…
+    │   ├── mcp/                   # MCPClient (stdio + streamable HTTP)
+    │   ├── tools/                 # SWEBenchTools, MbppTools, Executor (Local/Docker), McpToolReport
+    │   ├── docker/                # DockerEnv, ContainerCleanup, ContainerReaper
+    │   ├── prompts/               # MbppPromptBuilder, SwePromptBuilder
+    │   ├── runner/                # MbppAgentService, SweAgentService, BenchmarkRun, ModelPicker
+    │   ├── ui/                    # ActionPlanner, JobManager, ModelCatalog, TraceState
+    │   └── net/                   # HttpTransport, ProxyResolver, JsonPost
+    └── view/        # точки входа
+        ├── cli/                   # MbppCli, SwebenchCli, SandboxCli (REPL), BenchmarkCliParser
+        ├── ui/                    # UiServerApp, UiRequestHandler, TraceStreamer
+        └── mcp/                   # MbppMcpServer, SwebenchMcpServer, McpServerCli
 ```
 
-Принцип: `tools_impl` не знает про MCP, MCP-серверы не знают про агента, песочница не знает про
+Принцип: `service/tools` не знает про MCP, MCP-серверы (`view/mcp`) не знают про агента, песочница не знает про
 бенчмарк, цикл не знает про конкретного провайдера. Каждый слой тестируется отдельно
 (требование: «tools must work independently of the agent loop»).
+
+Воркер песочницы запускается как `python -I -S service/sandbox/sandbox_worker/__main__.py`: пакет использует только
+относительные импорты и не тянет `agent_smith`, все его модули загружаются до установки audit-хука.
 
 ---
 

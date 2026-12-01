@@ -22,7 +22,9 @@ from pathlib import Path
 from statistics import mean, median, pstdev
 from typing import Dict, List, Optional
 
-from agent_smith.models import SWE_BENCH
+from agent_smith.core.benchmark import Benchmark
+
+SWE_BENCH = Benchmark.SWE_BENCH
 
 ROOT = Path(__file__).resolve().parent.parent
 REL = f"benchmarks/{SWE_BENCH}"  # results of the SWE-bench runs, relative to the repository

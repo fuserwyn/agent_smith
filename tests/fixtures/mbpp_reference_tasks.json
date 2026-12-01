@@ -1,0 +1,47 @@
+[
+  {
+    "task_id": 282,
+    "code": "def sub_list(nums1, nums2):\n    return list(map(lambda x, y: x - y, nums1, nums2))",
+    "test_imports": [],
+    "test_list": [
+      "assert sub_list([1, 2], [3, 4]) == [-2, -2]",
+      "assert sub_list([90, 120], [50, 70]) == [40, 50]"
+    ]
+  },
+  {
+    "task_id": 9001,
+    "code": "def max_of_two(a, b):\n    return a if a >= b else b",
+    "test_imports": [],
+    "test_list": [
+      "assert max_of_two(1, 2) == 2",
+      "assert max_of_two(5, 3) == 5"
+    ]
+  },
+  {
+    "task_id": 9002,
+    "code": "def reverse_string(s):\n    return s[::-1]",
+    "test_imports": [],
+    "test_list": [
+      "assert reverse_string('abc') == 'cba'",
+      "assert reverse_string('') == ''"
+    ]
+  },
+  {
+    "task_id": 9003,
+    "code": "def sum_list(nums):\n    total = 0\n    for n in nums:\n        total += n\n    return total",
+    "test_imports": [],
+    "test_list": [
+      "assert sum_list([1, 2, 3]) == 6",
+      "assert sum_list([]) == 0"
+    ]
+  },
+  {
+    "task_id": 9004,
+    "code": "def is_palindrome(s):\n    t = s.lower()\n    return t == t[::-1]",
+    "test_imports": [],
+    "test_list": [
+      "assert is_palindrome('AbBa')",
+      "assert not is_palindrome('abc')"
+    ]
+  }
+]

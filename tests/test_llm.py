@@ -1,8 +1,15 @@
 import pytest
 
-from agent_smith.config import keys_from_env
-from agent_smith.llm import Endpoint, KeyPool, LLMClient, LLMError, OpenAICompatProvider
-from agent_smith.net import HttpResponse
+from agent_smith.core.llm.account_redactor import AccountRedactor
+from agent_smith.core.llm.duration_parser import DurationParser
+from agent_smith.core.llm.llm_error import LLMError
+from agent_smith.core.net.http_response import HttpResponse
+from agent_smith.repo.env_key_repository import EnvKeyRepository
+from agent_smith.service.llm.endpoint import Endpoint
+from agent_smith.service.llm.http_error_classifier import HttpErrorClassifier
+from agent_smith.service.llm.key_pool import KeyPool
+from agent_smith.service.llm.llm_client import LLMClient
+from agent_smith.service.llm.openai_compat_provider import OpenAICompatProvider
 from tests.fake_llm_server import FakeLLMServer
 
 
@@ -14,7 +21,7 @@ def test_keys_from_env(monkeypatch):
     monkeypatch.setenv("X_API_KEY", "a")
     monkeypatch.setenv("X_API_KEY_2", "b")
     monkeypatch.setenv("X_API_KEYS", "c, a")
-    assert keys_from_env("X_API_KEY") == ["a", "b", "c"]
+    assert EnvKeyRepository.keys("X_API_KEY") == ["a", "b", "c"]
 
 
 def test_success_records_usage_and_stop():
@@ -58,8 +65,8 @@ def test_all_attempts_fail_raises():
 def test_daily_quota_is_detected_and_key_disabled():
     """A per-day 429 must disable the key at once instead of being retried until the time budget is gone."""
     provider = OpenAICompatProvider("http://unused", "m")
-    assert provider._quota_exhausted(HttpResponse(429, '{"error":{"message":"free-models-per-day"}}'))
-    assert not provider._quota_exhausted(HttpResponse(429, '{"error":"slow down"}'))
+    assert HttpErrorClassifier.quota_exhausted(HttpResponse(429, '{"error":{"message":"free-models-per-day"}}'))
+    assert not HttpErrorClassifier.quota_exhausted(HttpResponse(429, '{"error":"slow down"}'))
     with pytest.raises(LLMError) as err:
         provider._parse(HttpResponse(429, '{"error":{"message":"Rate limit exceeded: free-models-per-day"}}'), [])
     assert err.value.disable_key
@@ -77,7 +84,6 @@ def test_provider_errors_do_not_leak_account_ids():
 # ---------------------------------------------------------------- throttling (provider rate limits)
 import json as _json  # noqa: E402
 
-from agent_smith.llm.openai_compat import parse_duration, redact_account_ids  # noqa: E402
 
 OK = {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 5, "completion_tokens": 1}}
 GROQ_TPM = ('{"error":{"message":"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m732g3cnepw8jh1yt8167j4j` '
@@ -100,8 +106,8 @@ def mock_client(responses, sleeps):
 
 
 def test_parse_duration():
-    assert parse_duration("6.54s") == 6.54 and parse_duration("1m2.5s") == 62.5 and parse_duration("120ms") == 0.12
-    assert parse_duration("2") == 2.0 and parse_duration("1h") == 3600 and parse_duration("soon") is None
+    assert DurationParser.seconds("6.54s") == 6.54 and DurationParser.seconds("1m2.5s") == 62.5 and DurationParser.seconds("120ms") == 0.12
+    assert DurationParser.seconds("2") == 2.0 and DurationParser.seconds("1h") == 3600 and DurationParser.seconds("soon") is None
 
 
 def test_429_waits_as_long_as_the_body_says_and_hides_the_organization():
@@ -112,7 +118,7 @@ def test_429_waits_as_long_as_the_body_says_and_hides_the_organization():
     assert c.chat([{"role": "user", "content": "hi"}], 100).text == "ok"
     assert any(19.5 <= s <= 21 for s in sleeps), sleeps                                # "try again in 19.5375s"
     assert "org_01m732" not in "".join(errors) and "org_<redacted>" in errors[0]
-    assert redact_account_ids('{"user_id": "user_abc"} org_01m732g3cnepw8jh1yt8167j4j') == '{"user_id": "<redacted>"} org_<redacted>'
+    assert AccountRedactor.redact('{"user_id": "user_abc"} org_01m732g3cnepw8jh1yt8167j4j') == '{"user_id": "<redacted>"} org_<redacted>'
 
 
 def test_output_limit_caps_max_tokens_instead_of_repeating_an_impossible_request():

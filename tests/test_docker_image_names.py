@@ -1,17 +1,18 @@
 """Podman (Fedora / 42 computers) refuses short image names without a TTY: we always pass full names."""
 
-from agent_smith.docker_env import DockerEnv, qualify_image
+from agent_smith.core.docker.image_name import ImageName
+from agent_smith.service.docker.docker_env import DockerEnv
 
 
 def test_short_names_get_docker_hub():
-    assert qualify_image("swebench/sweb.eval.x86_64.sympy_1776_sympy-13480:latest") == \
+    assert ImageName.qualify("swebench/sweb.eval.x86_64.sympy_1776_sympy-13480:latest") == \
         "docker.io/swebench/sweb.eval.x86_64.sympy_1776_sympy-13480:latest"
-    assert qualify_image("python:3.11-slim") == "docker.io/library/python:3.11-slim"
+    assert ImageName.qualify("python:3.11-slim") == "docker.io/library/python:3.11-slim"
 
 
 def test_full_names_unchanged():
     for name in ("docker.io/acme/a:b", "ghcr.io/x/y:1", "localhost/x:1", "localhost:5000/x"):
-        assert qualify_image(name) == name
+        assert ImageName.qualify(name) == name
 
 
 def test_docker_env_uses_full_name_and_keeps_platform():

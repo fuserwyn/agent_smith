@@ -24,16 +24,22 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
-from agent_smith.agent import AgentSettings, CodeAgent  # noqa: E402
-from agent_smith.agent.prompts import swe_system_prompt  # noqa: E402
-from agent_smith.events import EventSink  # noqa: E402
-from agent_smith.llm import Endpoint, KeyPool, LLMClient, OpenAICompatProvider  # noqa: E402
-from agent_smith.mcp_client import MCPClient  # noqa: E402
-from agent_smith.models import MBPP, SWE_BENCH, SWEBENCH_LIMITS, SandboxConfig  # noqa: E402
-from agent_smith.sandbox import Sandbox  # noqa: E402
+from agent_smith.core.agent.agent_settings import AgentSettings  # noqa: E402
+from agent_smith.core.benchmark import Benchmark  # noqa: E402
+from agent_smith.core.models.sandbox_config import SandboxConfig  # noqa: E402
+from agent_smith.repo.event_sink import EventSink  # noqa: E402
+from agent_smith.service.agent.code_agent import CodeAgent  # noqa: E402
+from agent_smith.service.llm.endpoint import Endpoint  # noqa: E402
+from agent_smith.service.llm.key_pool import KeyPool  # noqa: E402
+from agent_smith.service.llm.llm_client import LLMClient  # noqa: E402
+from agent_smith.service.llm.openai_compat_provider import OpenAICompatProvider  # noqa: E402
+from agent_smith.service.mcp.mcp_client import MCPClient  # noqa: E402
+from agent_smith.service.prompts.swe_prompt_builder import SwePromptBuilder  # noqa: E402
+from agent_smith.service.sandbox.sandbox import Sandbox  # noqa: E402
 from tests.fake_llm_server import FakeLLMServer  # noqa: E402
 
 UI = ROOT / "ui" / "index.html"
+MBPP, SWE_BENCH, SWEBENCH_LIMITS = Benchmark.MBPP, Benchmark.SWE_BENCH, Benchmark.SWEBENCH_LIMITS
 
 MBPP_SCRIPT = [
     'Thought: Pair the two lists element-wise and combine each pair.\n```python\nimport json\ncode = r"""\n'
@@ -108,7 +114,7 @@ def run_swe(tmp: Path) -> list:
         with MCPClient(stdio_command=f"python {shlex.quote(str(ROOT / 'mcp_tools_swebench.py'))}", env=env) as mcp:
             events.emit("mcp_connected", mcp.describe())
             with Sandbox(SandboxConfig(), mcp, event_hook=events.emit, trace_execution=True) as sb:
-                agent = CodeAgent(llm, sb, swe_system_prompt(SandboxConfig(), mcp, str(repo)), SWEBENCH_LIMITS,
+                agent = CodeAgent(llm, sb, SwePromptBuilder.system(SandboxConfig(), mcp, str(repo)), SWEBENCH_LIMITS,
                                   SWE_BENCH, "demo__calculator-1", settings=AgentSettings(show_budget=True),
                                   events=events)
                 agent.run(f"Repository: demo/calculator (checked out at {repo})\n<issue>\n{ISSUE}\n</issue>")

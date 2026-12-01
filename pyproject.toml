@@ -6,13 +6,13 @@ readme = "README.md"
 requires-python = ">=3.10,<3.11"
 dependencies = [
     "pydantic>=2.6",
-    "certifi>=2024.2.2",  # CA bundle for TLS (src/agent_smith/net.py)
+    "certifi>=2024.2.2",  # CA bundle for TLS (src/agent_smith/service/net/ssl_context_factory.py)
     "mcp>=1.12,<2",
 ]
 
 [project.scripts]
-sandbox = "agent_smith.sandbox.cli:main"
-agent-ui = "agent_smith.ui_server:main"
+sandbox = "agent_smith.view.cli.sandbox_cli:SandboxCli.main"
+agent-ui = "agent_smith.view.ui.ui_server_app:UiServerApp.main"
 
 [dependency-groups]
 dev = ["pytest>=8.3,<8.5"]

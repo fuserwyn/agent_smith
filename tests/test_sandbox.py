@@ -2,8 +2,8 @@
 
 import pytest
 
-from agent_smith.models import SandboxConfig
-from agent_smith.sandbox import Sandbox
+from agent_smith.core.models.sandbox_config import SandboxConfig
+from agent_smith.service.sandbox.sandbox import Sandbox
 
 
 @pytest.fixture(scope="module")

@@ -2,8 +2,8 @@
 
 import subprocess
 
-from agent_smith.codelog import CodeLog, code_root
-from agent_smith.events import EventSink
+from agent_smith.repo.code_log import CodeLog
+from agent_smith.repo.event_sink import EventSink
 
 
 def emit_run(sink):
@@ -37,14 +37,14 @@ def test_the_folder_ignores_itself(tmp_path):
 
 def test_env_moves_or_disables_it(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENT_SMITH_CODE_DIR", str(tmp_path / "x"))
-    assert code_root() == tmp_path / "x"
+    assert CodeLog.root_from_env() == tmp_path / "x"
     monkeypatch.setenv("AGENT_SMITH_CODE_DIR", "off")
-    assert code_root() is None
-    emit_run(EventSink(listeners=[CodeLog(code_root())]))       # disabled: nothing written, nothing raised
+    assert CodeLog.root_from_env() is None
+    emit_run(EventSink(listeners=[CodeLog(CodeLog.root_from_env())]))       # disabled: nothing written, nothing raised
     monkeypatch.delenv("AGENT_SMITH_CODE_DIR")
-    assert code_root(tmp_path) is None                            # off by default: exams write nothing here
+    assert CodeLog.root_from_env(tmp_path) is None                            # off by default: exams write nothing here
     monkeypatch.setenv("AGENT_SMITH_CODE_DIR", "1")
-    assert code_root(tmp_path).name == "agent_code" and code_root(tmp_path).parent == tmp_path
+    assert CodeLog.root_from_env(tmp_path).name == "agent_code" and CodeLog.root_from_env(tmp_path).parent == tmp_path
 
 
 def test_folder_names_stay_readable(tmp_path):

@@ -6,15 +6,24 @@ import os
 import subprocess
 import sys
 
-from agent_smith.agent import AgentSettings, CodeAgent
-from agent_smith.agent.prompts import swe_system_prompt
-from agent_smith.events import EventSink
-from agent_smith.llm import Endpoint, KeyPool, LLMClient, OpenAICompatProvider
-from agent_smith.mcp_client import MCPClient
-from agent_smith.models import MBPP_LIMITS, SWE_BENCH, SWEBENCH_LIMITS, Limits, SandboxConfig
-from agent_smith.sandbox import Sandbox
+from agent_smith.core.agent.agent_settings import AgentSettings
+from agent_smith.core.benchmark import Benchmark
+from agent_smith.core.models.limits import Limits
+from agent_smith.core.models.sandbox_config import SandboxConfig
+from agent_smith.core.models.swebench_task_input import SWEBenchTaskInput
+from agent_smith.repo.event_sink import EventSink
+from agent_smith.service.agent.code_agent import CodeAgent
+from agent_smith.service.llm.endpoint import Endpoint
+from agent_smith.service.llm.key_pool import KeyPool
+from agent_smith.service.llm.llm_client import LLMClient
+from agent_smith.service.llm.openai_compat_provider import OpenAICompatProvider
+from agent_smith.service.mcp.mcp_client import MCPClient
+from agent_smith.service.prompts.swe_prompt_builder import SwePromptBuilder
+from agent_smith.service.sandbox.sandbox import Sandbox
 from tests.conftest import FIXTURES, ROOT
 from tests.fake_llm_server import FakeLLMServer
+
+MBPP_LIMITS, SWEBENCH_LIMITS, SWE_BENCH = Benchmark.MBPP_LIMITS, Benchmark.SWEBENCH_LIMITS, Benchmark.SWE_BENCH
 
 GOOD = ('Thought: subtract.\n```python\nimport json\ncode = r"""\ndef sub_list(a, b):\n    return [x - y for x, y in zip(a, b)]\n'
         '"""\nresult = json.loads(run_tests(code))\nprint(result["output"])\nif result["success"]:\n'
@@ -89,7 +98,7 @@ def test_swe_loop_on_local_repo(git_repo, tmp_path):
             MCPClient(stdio_command=f"python {shlex.quote(str(ROOT / 'mcp_tools_swebench.py'))}", env=env) as mcp, \
             Sandbox(SandboxConfig(), mcp) as sb:
         llm = LLMClient([Endpoint(OpenAICompatProvider(srv.url, "fake"), KeyPool(["k"]))], sleep=lambda s: None)
-        agent = CodeAgent(llm, sb, swe_system_prompt(SandboxConfig(), mcp, str(git_repo)), SWEBENCH_LIMITS,
+        agent = CodeAgent(llm, sb, SwePromptBuilder.system(SandboxConfig(), mcp, str(git_repo)), SWEBENCH_LIMITS,
                           SWE_BENCH, "local-1", settings=AgentSettings(show_budget=True),
                           events=EventSink(str(tmp_path / "trace.jsonl")))
         out = agent.run("Fix add()")
@@ -147,16 +156,14 @@ def test_long_runs_send_only_the_last_steps(tmp_path):
 
 
 def test_swe_prompt_text_comes_from_the_templates():
-    """The SWE-bench prompt text is data (agent/prompt_text/*.md); braces in a task are never treated as fields."""
-    from agent_smith.agent import prompts
-    from agent_smith.models import SWEBenchTaskInput
-
-    system = prompts.swe_system_prompt(SandboxConfig(), None, "/testbed")
+    """The SWE-bench prompt text is data (repo/prompt_text/*.md); braces in a task are never treated as fields."""
+    prompts = SwePromptBuilder
+    system = prompts.system(SandboxConfig(), None, "/testbed")
     assert system.startswith("You are an autonomous software engineer") and "/testbed" in system
     assert "## Method" in system and "## Integrity (mandatory)" in system and "{" + "guidance}" not in system
-    minimal = prompts.swe_system_prompt(SandboxConfig(), None, "/testbed", variant="minimal")
-    assert "## Method" not in minimal and prompts.SWE_MINIMAL in minimal
+    minimal = prompts.system(SandboxConfig(), None, "/testbed", variant="minimal")
+    assert "## Method" not in minimal and prompts.MINIMAL in minimal
     task = SWEBenchTaskInput(instance_id="x__y-1", repo="x/y", base_commit="0" * 40, problem_statement="f({hints}) {}",
                              hints_text="see {repo}", docker_image="img", eval_script="true")
-    text = prompts.swe_task_prompt(task)
+    text = prompts.task(task)
     assert "f({hints}) {}" in text and "see {repo}" in text and "x/y (checked out at /testbed)" in text

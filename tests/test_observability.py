@@ -3,9 +3,9 @@
 import shlex
 import os
 
-from agent_smith.mcp_client import MCPClient
-from agent_smith.models import SandboxConfig
-from agent_smith.sandbox import Sandbox
+from agent_smith.core.models.sandbox_config import SandboxConfig
+from agent_smith.service.mcp.mcp_client import MCPClient
+from agent_smith.service.sandbox.sandbox import Sandbox
 from tests.conftest import FIXTURES, ROOT
 
 

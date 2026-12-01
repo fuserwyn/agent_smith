@@ -109,7 +109,7 @@ names and component names stay in their original form.
 When served by `uv run agent-ui`, the **What to show** panel also lists the real recorded runs (`events.jsonl` under
 `benchmarks/`, `evaluations/`, `runs/`) and can launch an MBPP task, a SWE-bench task, the sandbox security tests or the
 full mock exam. Every choice shows the exact commands it runs, ready to copy into a terminal. The server only runs fixed
-recipes (`src/agent_smith/ui_jobs.py`) built from validated parameters (models from `config/models.json`, task ids by
+recipes (`src/agent_smith/service/ui/action_planner.py`) built from validated parameters (models from `config/models.json`, task ids by
 pattern), refuses launches unless it listens on localhost, and requires an `X-Agent-Smith` header plus a
 local Host/Origin on every POST, so another web page cannot trigger a run. Runs launched from the page are saved in
 `runs/ui/<time>-<action>/` (task, solution, trace, `validation.txt`, `output.log`, `commands.sh`).
@@ -130,32 +130,38 @@ plus `task.md`. Off by default, so exam runs write nothing into the project; the
  task.json ─▶ agent_mbpp / agent_swebench (CLI, limits, solution.json)
                     │
                     ▼
-            Orchestrator (agent/loop.py) ◀──────────────▶ LLM API (llm/: providers, key pool, retries, fallback)
+            Orchestrator (CodeAgent)     ◀──────────────▶ LLM API (LLMClient: providers, key pool, retries, fallback)
                     │ raw response
                     ▼
-            Code extraction (extraction/)  python block · <code> · XML invoke · Hermes JSON · ReAct → Python
+            Code extraction (CodeExtractor) python block · <code> · XML invoke · Hermes JSON · ReAct → Python
                     │ python code
    ┌────────────────▼──────────── Sandbox ─────────────────────────┐
-   │  worker process (sandbox/worker.py)      host (sandbox/host.py)│
-   │  restricted namespace ── tool_call ──▶   MCP client (mcp_client/) ──stdio/HTTP──▶ MCP server
-   │  final_answer() built in  ◀─ result ──                          │      (mcp_tools_*.py, tools/)
+   │  worker process (sandbox_worker/)        host (Sandbox)        │
+   │  restricted namespace ── tool_call ──▶   MCPClient ──────────stdio/HTTP──────────▶ MCP server
+   │  final_answer() built in  ◀─ result ──                          │      (mcp_tools_*.py, view/mcp/)
    └────────────────────────────────────────────────────────────────┘                │
                                                                          docker exec ▼
                                                                      task container /testbed
 ```
 
+The code under `src/agent_smith/` is split into four layers; imports only go downward
+(`view → service → repo → core`). Each module holds at most one class, there are no top-level functions, and no
+function is longer than 30 lines. The entry points the subject requires (`python -m agent_mbpp`,
+`python -m agent_swebench`, `mcp_tools_*.py` at the root) are thin shims into `view/`.
+
 | Path | Responsibility |
 |---|---|
-| `src/agent_smith/models.py` | Pydantic models from the subject (`SandboxConfig`, task inputs, `StepMetrics`, `SolutionOutput`) and limits |
-| `src/agent_smith/agent/` | loop, cumulative budget, prompts |
-| `src/agent_smith/llm/` | OpenAI-compatible provider, key rotation, retries, fallback, usage |
-| `src/agent_smith/extraction/` | multi-format code extraction with explicit repair notes |
-| `src/agent_smith/sandbox/` | worker process, host proxy, generated manual, REPL CLI |
-| `src/agent_smith/mcp_client/` | synchronous MCP client (stdio + streamable HTTP), dynamic discovery |
-| `src/agent_smith/tools/` | tool implementations (independent of MCP and of the loop) |
-| `mcp_tools_mbpp.py`, `mcp_tools_swebench.py` | MCP servers (FastMCP) |
-| `src/agent_smith/docker_env.py` | container lifecycle (`--network none`, labelled, always removed) |
-| `ui/`, `src/agent_smith/ui_server.py`, `events.py` | event trace and visualiser |
+| `core/` | domain without I/O: the subject's Pydantic models (`SandboxConfig`, task inputs, `StepMetrics`, `SolutionOutput`, limits), budget, code extraction, tool specs, manual, test harness |
+| `repo/` | files and environment: `.env` and keys, configs, task/solution files, event trace, prompt templates, recorded runs |
+| `service/agent/` | the loop (`CodeAgent`), message history, observations |
+| `service/llm/` | OpenAI-compatible provider, key rotation, retries, fallback, rate limits |
+| `service/sandbox/` | host side (`Sandbox`, tool dispatch, memory watchdog) and `sandbox_worker/`, the restricted child process |
+| `service/mcp/` | synchronous MCP client (stdio + streamable HTTP), dynamic discovery |
+| `service/tools/` | tool implementations (independent of MCP and of the loop), local and Docker executors |
+| `service/docker/` | container lifecycle (`--network none`, labelled, always removed) and the reaper |
+| `service/runner/` | one benchmark run: model choice, MCP server, sandbox, agent, `solution.json` |
+| `service/ui/` | UI launch recipes and the job runner |
+| `view/cli/`, `view/ui/`, `view/mcp/` | CLIs, the UI HTTP server, the MCP servers (FastMCP) |
 
 ## Agent loop
 
@@ -199,7 +205,7 @@ environment; the cost is the tool-call proxy, which is also what lets MCP tools 
 
 ### How a code block runs inside the worker
 
-The agent process is the parent: `Sandbox` (`sandbox/host.py`) starts the worker, and `MCPClient` starts the MCP
+The agent process is the parent: `Sandbox` (`service/sandbox/sandbox.py`) starts the worker, and `MCPClient` starts the MCP
 server; both are children of the agent and only talk to each other through it. Example: the MBPP block
 `code = r"""def dog_age…"""; result = run_tests(code); print(result); if …: final_answer(code)`.
 
@@ -302,7 +308,7 @@ and `list_prompts()/get_prompt(name, arguments)`. Nothing is hard-coded, so an u
 **MBPP** (`mcp_tools_mbpp.py`): `run_tests(code, tests=None)` runs the candidate *inside a sandbox* and reports
 each assertion with got/expected values. Task context comes from `MBPP_TASK_FILE`; resource `mbpp://task`.
 
-**SWE-bench** (`mcp_tools_swebench.py`, logic in `tools/swe_tools.py`): act through `docker exec` when
+**SWE-bench** (`mcp_tools_swebench.py`, logic in `service/tools/swe_tools.py`): act through `docker exec` when
 `SWEBENCH_CONTAINER` is set, otherwise on the local disk under `TESTBED_PATH` (used for independent tests).
 
 | Tool | Notes |
@@ -330,7 +336,7 @@ in `.env`, see [Instructions](#instructions)):
 ```
 
 A specific model can still be forced with `--model-name M --provider-url URL`. The SWE-bench container is removed on
-a normal exit, Ctrl+C, SIGTERM and also `kill -9` of the agent: a reaper process (`src/agent_smith/container_reaper.py`)
+a normal exit, Ctrl+C, SIGTERM and also `kill -9` of the agent: a reaper process (`src/agent_smith/service/docker/container_reaper.py`)
 watches the agent's pid and removes the container once it is gone.
 
 A local rehearsal without the official scripts:

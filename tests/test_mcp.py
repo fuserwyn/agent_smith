@@ -9,9 +9,10 @@ import time
 
 import pytest
 
-from agent_smith.mcp_client import MCPClient
-from agent_smith.models import SandboxConfig
-from agent_smith.sandbox import Sandbox, build_manual
+from agent_smith.core.models.sandbox_config import SandboxConfig
+from agent_smith.core.sandbox.sandbox_manual import SandboxManual
+from agent_smith.service.mcp.mcp_client import MCPClient
+from agent_smith.service.sandbox.sandbox import Sandbox
 from tests.conftest import FIXTURES, ROOT
 
 MANDATORY = {"read_file", "edit_file", "list_files", "search_code", "search_function_or_class_definition_in_code",
@@ -27,7 +28,7 @@ def swe_client(repo):
 def test_swe_server_exposes_mandatory_tools_and_manual(git_repo):
     with swe_client(git_repo) as mcp:
         assert MANDATORY <= set(mcp.tool_names())
-        manual = build_manual(SandboxConfig(), mcp)
+        manual = SandboxManual.build(SandboxConfig(), mcp)
         assert "read_file(filepath: str" in manual and "final_answer" in manual
 
 
@@ -84,6 +85,6 @@ def test_unknown_server_tools_are_discovered_dynamically(tmp_path):
         "@mcp.tool()\ndef shout(text: str, times: int = 2) -> str:\n    '''Upper-case text.'''\n"
         "    return (text.upper() + ' ') * times\nmcp.run()\n")
     with MCPClient(stdio_command=f"python {shlex.quote(str(server))}") as mcp, Sandbox(SandboxConfig(), mcp) as sb:
-        assert "shout(text: str, times: int = 2)" in build_manual(SandboxConfig(), mcp)
+        assert "shout(text: str, times: int = 2)" in SandboxManual.build(SandboxConfig(), mcp)
         assert sb.execute("print(shout('hi', 3))").stdout.strip() == "HI HI HI"
         assert "read_file" not in sb.execute("print(sorted(n for n in dir() if not n.startswith('_')))").stdout

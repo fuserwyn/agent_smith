@@ -17,7 +17,7 @@ for a in "$@"; do
 done
 run() { if [[ $DRY == 1 ]]; then echo "would: $*"; else echo "+ $*"; "$@"; fi; }
 
-# leftover task containers (label set by src/agent_smith/docker_env.py)
+# leftover task containers (label set by src/agent_smith/service/docker/docker_env.py)
 ids=$(docker ps -aq --filter label=agent-smith 2>/dev/null); [[ -n "$ids" ]] && run docker rm -f $ids
 pkill -f "agent-ui" 2>/dev/null && echo "+ stopped agent-ui"
 

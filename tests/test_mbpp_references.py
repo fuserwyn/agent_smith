@@ -10,7 +10,7 @@ import random
 
 import pytest
 
-from agent_smith.tools.mbpp_tools import run_tests
+from agent_smith.service.tools.mbpp_tools import MbppTools
 from tests.conftest import ROOT
 
 DATA = ROOT / "moulinette" / "moulinette" / "mbpp" / "data" / "sanitized_tasks.json"
@@ -26,5 +26,5 @@ def _tasks():
 @pytest.mark.skipif(not DATA.exists(), reason="moulinette dataset not available")
 @pytest.mark.parametrize("task", _tasks(), ids=lambda t: str(t["task_id"]))
 def test_reference_solution_passes(task):
-    report = run_tests(task["code"], task["test_list"], task.get("test_imports"))
+    report = MbppTools().run_tests(task["code"], task["test_list"], task.get("test_imports"))
     assert report.startswith("ALL TESTS PASSED"), report

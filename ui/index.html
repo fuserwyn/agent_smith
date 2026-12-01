@@ -1852,34 +1852,34 @@ const num = (v) => Number(v || 0).toLocaleString(LOCALE[LANG] || "en-US");
 const NODES = {
   task:    {x: 20, y: 30, w: 160, h: 84, c: "--c-task", title: "Task + CLI", sub: "task.json → agent_*",
             info: ["Loads the moulinette task, API keys from .env, limits.", "Writes solution.json even when something fails."],
-            path: "src/agent_mbpp/__main__.py · src/agent_swebench/__main__.py · runner.py"},
+            path: "src/agent_smith/view/cli/ · service/runner/"},
   orch:    {x: 270, y: 30, w: 210, h: 84, c: "--c-orch", title: "Orchestrator", sub: "agent loop · budget",
             info: ["Thought → Code → Observation until final_answer().", "Checks cumulative tokens, iterations and time before every LLM call.", "Shortens old observations before re-sending them (shown as Δ)."],
-            path: "src/agent_smith/agent/loop.py · budget.py · prompts.py"},
+            path: "src/agent_smith/service/agent/code_agent.py · core/agent/budget.py · service/prompts/"},
   llm:     {x: 650, y: 30, w: 220, h: 84, c: "--c-llm", title: "LLM API", sub: "OpenAI-compatible",
             info: ["Several keys per provider, rotated on 429/401/402; backoff retries; optional fallback.", "Stop sequences (<end_code>, Observation:) prevent invented observations."],
-            path: "src/agent_smith/llm/client.py · key_pool.py · openai_compat.py"},
+            path: "src/agent_smith/service/llm/llm_client.py · key_pool.py · openai_compat_provider.py"},
   extract: {x: 270, y: 170, w: 210, h: 84, c: "--c-extract", title: "Code extraction", sub: "python · XML · JSON · ReAct",
             info: ["Keeps only executable Python: the Thought and fences are dropped (Δ).", "XML invoke, Hermes <tool_call> and ReAct are converted to Python calls; repairs are reported to the LLM."],
-            path: "src/agent_smith/extraction/extractor.py"},
+            path: "src/agent_smith/core/extraction/code_extractor.py"},
   host:    {x: 220, y: 330, w: 190, h: 84, c: "--c-sandbox", title: "Sandbox host", sub: "limits · tool proxy",
             info: ["Runs in the agent process: starts the worker, sends it the code, collects the result for the orchestrator.", "Enforces what the worker cannot: kills and restarts it after timeout + 2 s or above the memory limit; time spent in tools is not counted.", "Receives tool_call messages from the worker and forwards them to the MCP client: the worker itself never reaches MCP, files or the network."],
-            path: "src/agent_smith/sandbox/host.py (Sandbox)"},
+            path: "src/agent_smith/service/sandbox/sandbox.py (Sandbox)"},
   interp:  {x: 220, y: 486, w: 190, h: 84, c: "--c-sandbox", title: "Worker process", sub: "click: watch the code run",
             info: ["Separate process with an empty environment (no API keys); every executed line is traced (Interpreter tab).", "AST policy, restricted builtins, module proxies, import allowlist, audit hook.", "SIGALRM timeout (paused during tool calls); tools are wrappers that only send JSON to the host."],
-            path: "src/agent_smith/sandbox/worker.py"},
+            path: "src/agent_smith/service/sandbox/sandbox_worker/"},
   mcpc:    {x: 450, y: 330, w: 190, h: 84, c: "--c-mcp", title: "MCP client", sub: "tools/call · stdio / HTTP",
             info: ["Lives in the agent process next to the host: discovers the tools with list_tools and turns them into wrappers for the worker.", "Sends a JSON-RPC tools/call over stdio or HTTP and waits for the result."],
-            path: "src/agent_smith/mcp_client/client.py"},
+            path: "src/agent_smith/service/mcp/mcp_client.py"},
   mcps:    {x: 680, y: 330, w: 190, h: 84, c: "--c-mcp", title: "MCP server", sub: "click: list of tools",
             info: ["FastMCP validates arguments and calls the Python handler.", "The result carries an execution report (_meta): commands run, exit codes, timings, sizes."],
-            path: "mcp_tools_*.py · src/agent_smith/tools/ (instrument.py)"},
+            path: "mcp_tools_*.py · src/agent_smith/view/mcp/ · service/tools/mcp_tool_report.py"},
   repo:    {x: 450, y: 456, w: 420, h: 160, c: "--c-repo", title: "Repository", sub: "/testbed · docker exec",
             info: ["SWE-bench: commands run via docker exec in the task container (--network none); the container is started and removed by the SWE-bench CLI.", "Locally (tests, demo): the same commands run in a git repository at TESTBED_PATH."],
-            path: "src/agent_smith/tools/executor.py · docker_env.py"},
+            path: "src/agent_smith/service/tools/docker_executor.py · service/docker/docker_env.py"},
   final:   {x: 20, y: 330, w: 160, h: 84, c: "--c-final", title: "SolutionOutput", sub: "solution.json",
             info: ["success, solution (code or patch), iterations, requests, tokens, time.", "Every step keeps llm_output, sandbox_input, sandbox_output, retries."],
-            path: "src/agent_smith/models.py"},
+            path: "src/agent_smith/core/models/"},
 };
 /* Edges are routed from box to box (boxes can be dragged): a straight line when the boxes face each other,
    otherwise a curve. lane: offset of a two-way pair; ls: label side; fa/ta: fixed anchors (side, fraction). */
@@ -2249,15 +2249,15 @@ $("diagram-wrap").addEventListener("keydown", (ev) => {
    the task repository for SWE-bench (docker exec into /testbed; a local git repo in the demo). */
 const REPO_VIEW = {
   swe:   {title: "Repository", sub: "Docker container · /testbed · no network", down: "commands", up: "stdout", info: "ni_repo",
-          path: "src/agent_smith/tools/executor.py · docker_env.py"},
+          path: "src/agent_smith/service/tools/docker_executor.py · service/docker/docker_env.py"},
   local: {title: "Repository", sub: "local folder (no container)", down: "commands", up: "stdout", info: "ni_repo",
-          path: "src/agent_smith/tools/executor.py (LocalExecutor)"},
+          path: "src/agent_smith/service/tools/local_executor.py (LocalExecutor)"},
   studio_docker: {title: "Project", sub: "your project · /workspace · project container", down: "commands", up: "stdout", info: "ni_repo",
-          path: "src/agent_smith/studio (Agent Smith Studio) · tools/executor.py"},
+          path: "src/agent_smith/studio (Agent Smith Studio) · service/tools/executor.py"},
   studio_local:  {title: "Project", sub: "your project · local folder", down: "commands", up: "stdout", info: "ni_repo",
-          path: "src/agent_smith/studio (Agent Smith Studio) · tools/executor.py (LocalExecutor)"},
+          path: "src/agent_smith/studio (Agent Smith Studio) · service/tools/local_executor.py (LocalExecutor)"},
   mbpp:  {title: "Test sandbox", sub: "new worker · no MCP · 10 s", down: "code + tests", up: "PASS / FAIL", info: "ni_repo_mbpp",
-          path: "src/agent_smith/tools/mbpp_tools.py (run_tests) · sandbox/host.py"},
+          path: "src/agent_smith/service/tools/mbpp_tools.py (run_tests) · service/sandbox/sandbox.py"},
 };
 let benchSeen = null;
 function benchKind() {
@@ -3296,7 +3296,7 @@ function startLive(choiceId = "src-live", bannerKey = "live_follow", params = nu
 const RUN_ACTION = {"run-mbpp": "mbpp", "run-swe": "swebench", "run-sandbox": "sandbox", "run-exam": "exam"};
 const CHOICE_KEY = {"src-mbpp": "c_demo_mbpp", "src-swe": "c_demo_swe", "src-rec": "c_rec", "run-mbpp": "c_run_mbpp", "run-swe": "c_run_swe",
   "run-sandbox": "c_sandbox", "run-exam": "c_exam", "src-file": "c_file", "src-live": "c_live"};
-/* Default commands for file:// mode, generated from ui_jobs.py by scripts/embed_ui_commands.py. */
+/* Default commands for file:// mode, generated from service/ui/action_planner.py by scripts/embed_ui_commands.py. */
 const STATIC_CMDS = /*CMDS_START*/{"mbpp": {"steps": [{"key": "step_dump", "command": "(cd moulinette && PYTHONPATH=. uv run moulinette_eval dump mbpp --output ../runs/ui/manual-mbpp/task.json)"}, {"key": "step_agent", "command": "uv run python -m agent_mbpp --task-file runs/ui/manual-mbpp/task.json --output runs/ui/manual-mbpp/solution.json --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1 --env-file .env --trace-file runs/ui/manual-mbpp/events.jsonl"}, {"key": "step_validate", "command": "(cd moulinette && PYTHONPATH=. DOCKER_HOST=\"$(docker context inspect --format '{{.Endpoints.docker.Host}}')\" uv run moulinette_eval validate mbpp ../runs/ui/manual-mbpp/task.json ../runs/ui/manual-mbpp/solution.json)"}], "dir": "runs/ui/manual-mbpp", "trace": "runs/ui/manual-mbpp/events.jsonl"}, "swebench": {"steps": [{"key": "step_dump", "command": "(cd moulinette && PYTHONPATH=. uv run moulinette_eval dump swebench --task-id sympy__sympy-13480 --output ../runs/ui/manual-swebench/task.json)"}, {"key": "step_agent", "command": "uv run python -m agent_swebench --task-file runs/ui/manual-swebench/task.json --output runs/ui/manual-swebench/solution.json --model-name nvidia/nemotron-3.5-lightning-30b-a3b --provider-url https://integrate.api.nvidia.com/v1 --env-file .env --trace-file runs/ui/manual-swebench/events.jsonl"}, {"key": "step_containers", "command": "docker ps -a --filter label=agent-smith"}, {"key": "step_validate", "command": "(cd moulinette && PYTHONPATH=. DOCKER_HOST=\"$(docker context inspect --format '{{.Endpoints.docker.Host}}')\" uv run moulinette_eval validate swebench ../runs/ui/manual-swebench/task.json ../runs/ui/manual-swebench/solution.json)"}], "dir": "runs/ui/manual-swebench", "trace": "runs/ui/manual-swebench/events.jsonl"}, "sandbox": {"steps": [{"key": "step_sandbox", "command": "./scripts/mock_exam.sh sandbox --student-path . --moulinette-path ./moulinette --env-file .env"}], "dir": "runs/ui/manual-sandbox", "trace": null}, "exam": {"steps": [{"key": "step_exam", "command": "./scripts/mock_exam.sh all --student-path . --moulinette-path ./moulinette --env-file .env"}], "dir": "runs/ui/manual-exam", "trace": null}}/*CMDS_END*/;
 const REC_CMDS = [
   {key: "cmd_bench", command: 'MODELS="https://integrate.api.nvidia.com/v1|nvidia/nemotron-3.5-lightning-30b-a3b" ./scripts/run_benchmark.sh main'},
